@@ -30,7 +30,13 @@ class LocalStore:
         path = self.directory / f"{identifier}.json"
         if path.is_symlink():
             raise FileNotFoundError
-        capsule = FailureCapsule.model_validate_json(path.read_bytes())
+        # Bound reads before parsing even if a file was replaced outside the SDK.
+        limit = 256 * 1024
+        with path.open("rb") as file:
+            raw = file.read(limit + 1)
+        if len(raw) > limit:
+            raise ValueError("Incident exceeds storage size limit")
+        capsule = FailureCapsule.model_validate_json(raw)
         if capsule.request_id != identifier:
             raise ValueError("Mismatched capsule ID")
         return capsule

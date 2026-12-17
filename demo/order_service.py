@@ -1,14 +1,11 @@
 
 import httpx
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from sdk.http_client import captured_post
 from sdk.middleware import CaptureMiddleware
-
-app = FastAPI(title="Demo Order Service")
-app.add_middleware(CaptureMiddleware, service_name="order-service", app_version=app.version)
 
 PAYMENT_URL = "http://127.0.0.1:8002/pay"
 
@@ -17,14 +14,16 @@ class OrderRequest(BaseModel):
     product: str
     amount: int = Field(gt=0)
 
-@app.get("/health")
+
 def health_check():
     return {"status": "healthy"}
 
-@app.post("/checkout")
-async def checkout(order: OrderRequest):
 
-    async with httpx.AsyncClient(timeout=3.0) as client:
+async def checkout(order: OrderRequest, request: Request):
+
+    transport = request.app.state.payment_transport
+    options = {} if transport is None else {"transport": transport, "trust_env": False}
+    async with httpx.AsyncClient(timeout=3.0, **options) as client:
 
         response = await captured_post(
             client,
@@ -50,3 +49,17 @@ async def checkout(order: OrderRequest):
         "order_status": "confirmed",
         "payment": payment_result
     }
+
+
+def create_app(payment_transport: httpx.AsyncBaseTransport | None = None) -> FastAPI:
+    service = FastAPI(title="Demo Order Service")
+    service.state.payment_transport = payment_transport
+    if payment_transport is None:
+        service.add_middleware(CaptureMiddleware, service_name="order-service",
+                               app_version=service.version)
+    service.get("/health")(health_check)
+    service.post("/checkout")(checkout)
+    return service
+
+
+app = create_app()
