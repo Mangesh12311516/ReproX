@@ -8,7 +8,7 @@ from sdk.http_client import captured_post
 from sdk.middleware import CaptureMiddleware
 
 app = FastAPI(title="Demo Order Service")
-app.add_middleware(CaptureMiddleware, service_name="order-service")
+app.add_middleware(CaptureMiddleware, service_name="order-service", app_version=app.version)
 
 PAYMENT_URL = "http://127.0.0.1:8002/pay"
 

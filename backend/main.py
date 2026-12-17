@@ -1,5 +1,10 @@
 
-from fastapi import FastAPI
+from uuid import UUID
+
+from fastapi import FastAPI, HTTPException, Query
+
+from sdk.capsule import FailureCapsule, IncidentSummary
+from storage.local import store
 
 app = FastAPI(
     title="ReproX API",
@@ -21,3 +26,15 @@ def health_check():
         "status": "healthy",
         "service": "reprox-backend"
     }
+
+@app.get("/incidents")
+def incidents(limit: int = Query(20, ge=1, le=100)) -> list[IncidentSummary]:
+    return store.list(limit)
+
+
+@app.get("/incidents/{capsule_id}")
+def incident(capsule_id: UUID) -> FailureCapsule:
+    try:
+        return store.get(capsule_id)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(status_code=404, detail="Incident not found") from None

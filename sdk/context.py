@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 class RequestContext:
     request_id: str
     dependencies: list[dict] = field(default_factory=list)
+    call_count: int = 0
 
 
 request_context: ContextVar[RequestContext | None] = ContextVar(
