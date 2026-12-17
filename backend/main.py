@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Query
 
+from backend.dashboard import DashboardIncident, describe, router
 from engine.experiment import FaultExperimentResult, Scenario, SuiteResult
 from engine.faultlab import experiment, suite
 from storage.experiments import experiments
@@ -18,6 +19,8 @@ app = FastAPI(
     description="Incident-driven debugging and resilience testing platform",
     version="0.1.0"
 )
+
+app.include_router(router)
 
 @app.get("/")
 def root():
@@ -35,8 +38,9 @@ def health_check():
     }
 
 @app.get("/incidents")
-def incidents(limit: int = Query(20, ge=1, le=100)) -> list[IncidentSummary]:
-    return store.list(limit)
+def incidents(limit: int = Query(20, ge=1, le=100), eligibility: bool = False) -> list[DashboardIncident | IncidentSummary]:
+    summaries = store.list(limit)
+    return [describe(item) for item in summaries] if eligibility else summaries
 
 
 @app.get("/incidents/{capsule_id}")
