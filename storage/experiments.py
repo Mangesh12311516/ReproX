@@ -2,7 +2,7 @@ from heapq import nlargest
 from uuid import UUID
 
 from engine.experiment import FaultExperimentResult
-from .local import DIRECTORY, atomic_save, read_record
+from .local import DIRECTORY, atomic_save, read_record, record_paths
 
 
 class ExperimentStore:
@@ -23,7 +23,7 @@ class ExperimentStore:
 
     def list(self, limit: int = 20):
         def records():
-            for path in self.directory.glob("*.json"):
+            for path in record_paths(self.directory):
                 try:
                     yield self.get(UUID(path.stem))
                 except (ValueError, FileNotFoundError):

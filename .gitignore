@@ -10,3 +10,20 @@ dist/
 data/
 *.db
 *.log
+
+# Local secrets and private keys
+.aws/
+.envrc
+.npmrc
+credentials
+credentials.json
+credentials*.csv
+secrets.json
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa
+id_ed25519
+venv/
+build/

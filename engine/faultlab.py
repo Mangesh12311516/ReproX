@@ -137,7 +137,7 @@ async def experiment(capsule_id: UUID, config: Scenario, storage: IncidentStore)
         result.outcome = "deadline_exceeded"
         result.diagnostics.append("Experiment runner deadline exceeded")
     except Exception as exc:
-        if isinstance(exc, FileNotFoundError) and capsule is None:
+        if isinstance(exc, OSError) and capsule is None:
             raise
         result.outcome = "execution_error"
         result.diagnostics.append("Unable to load capsule or execute checkout")

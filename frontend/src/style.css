@@ -63,7 +63,7 @@ button.link {
   border: 0;
   padding: 3px 0;
   background: none;
-  color: var(--accent);
+  color: #bdc9d2;
   font-size: 13px;
   gap: 5px;
 }
@@ -375,9 +375,6 @@ td code:not(.http) {
   border-top: 1px solid var(--line);
   padding-top: 13px;
 }
-.rates > .spread strong {
-  color: var(--accent);
-}
 progress {
   display: block;
   appearance: none;
@@ -450,33 +447,32 @@ code b {
   font-weight: 500;
 }
 .red {
-  color: #ff9d99;
-  --tint: #3b262a;
+  color: #ed9e9b;
 }
 .green {
-  color: #76e1c2;
-  --tint: #19362f;
+  color: #87d4b8;
 }
 .amber {
-  color: #f1c982;
-  --tint: #392f20;
+  color: #dfbf85;
 }
 .blue {
-  color: #adcbef;
-  --tint: #203043;
+  color: #a5bfdf;
 }
 .http,
 .badge {
-  border-radius: 4px;
-  padding: 3px 7px;
-  background: var(--tint);
-  font-size: 12px;
-  font-weight: 550;
+  font-weight: 500;
   white-space: nowrap;
 }
 .badge {
-  display: inline-block;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
   text-transform: capitalize;
+}
+.badge svg {
+  width: 14px;
+  height: 14px;
 }
 .json {
   min-width: 0;
@@ -501,7 +497,7 @@ pre {
 }
 summary {
   padding: 14px 18px;
-  color: var(--accent);
+  color: #bdc9d2;
   border-top: 1px solid var(--line);
   font-size: 13px;
 }

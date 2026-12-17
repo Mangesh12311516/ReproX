@@ -2,7 +2,9 @@
 import asyncio
 from uuid import UUID
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Request
+from fastapi.responses import JSONResponse
+from backend.local_access import LocalAccess
 
 from backend.dashboard import DashboardIncident, describe, router
 from engine.experiment import FaultExperimentResult, Scenario, SuiteResult
@@ -20,7 +22,14 @@ app = FastAPI(
     version="0.1.0"
 )
 
+app.add_middleware(LocalAccess)
 app.include_router(router)
+
+
+@app.exception_handler(OSError)
+async def storage_unavailable(request: Request, exc: OSError):
+    return JSONResponse({"detail": "Local storage unavailable"}, status_code=503)
+
 
 @app.get("/")
 def root():
@@ -100,8 +109,6 @@ async def verify_checkout(capsule_id: UUID) -> VerificationReport:
         raise HTTPException(404, "Incident not found") from None
     except IneligibleCapsule as exc:
         raise HTTPException(409, str(exc)) from None
-    except OSError:
-        raise HTTPException(503, "Incident storage unavailable") from None
     try:
         await asyncio.to_thread(verifications.save, report)
         report.persisted = True

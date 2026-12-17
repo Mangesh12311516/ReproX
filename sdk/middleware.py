@@ -129,7 +129,7 @@ class CaptureMiddleware:
                         call.model_dump(exclude={"request_body", "response_body", "sequence"})
                         for call in calls
                     ]
-                    report("Incident captured: " + json.dumps(metadata))
                     await asyncio.to_thread(self.storage.save, capsule)
+                    report("Incident captured: " + json.dumps(metadata))
                 except Exception:
                     report("Incident capture or storage failed")

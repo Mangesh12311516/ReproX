@@ -1,10 +1,9 @@
 """Loopback-only synthetic capture and dashboard incident metadata."""
 import asyncio
-from ipaddress import ip_address
 from uuid import UUID
 
 import httpx
-from fastapi import APIRouter, HTTPException, Request
+from fastapi import APIRouter, HTTPException
 
 from demo import order_service, payment_service
 from engine.replay import unsupported
@@ -28,14 +27,7 @@ def describe(summary: IncidentSummary) -> DashboardIncident:
 
 
 @router.post("/demo/incident", status_code=201)
-async def demo_incident(request: Request) -> DashboardIncident:
-    try:
-        local = request.client and ip_address(request.client.host).is_loopback
-    except ValueError:
-        local = False
-    if not local or request.headers.get("sec-fetch-site") == "cross-site":
-        raise HTTPException(403, "Local demo only")
-
+async def demo_incident() -> DashboardIncident:
     app = order_service.create_app(httpx.ASGITransport(app=payment_service.app))
     app.add_middleware(CaptureMiddleware, service_name="order-service",
                        app_version=app.version, storage=store)

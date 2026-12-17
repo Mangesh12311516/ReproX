@@ -130,13 +130,10 @@ async def replay(capsule_id: UUID, storage: IncidentStore) -> ReplayResult:
                 return result
             result.original_body = capsule.response_body
             await execute(capsule, result)
-    except FileNotFoundError:
-        if result.original_body is None:
-            raise
-        result.outcome = "execution_error"
-        result.exception_type = "FileNotFoundError"
-        result.diagnostics.append("Application execution failed")
     except Exception as exc:
+        # Propagate storage failures to the management API before checkout starts.
+        if result.original_body is None and isinstance(exc, OSError) and not isinstance(exc, TimeoutError):
+            raise
         result.outcome = "execution_error"
         result.exception_type = type(exc).__name__
         result.diagnostics.append("Replay deadline exceeded" if isinstance(exc, TimeoutError)

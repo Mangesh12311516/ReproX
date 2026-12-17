@@ -1,5 +1,8 @@
 ﻿import { useState, type ReactNode } from 'react'
-import { ArrowRight, Check, Copy, Search, ChevronRight } from 'lucide-react'
+import {
+  ArrowRight, Check, Copy, Search, ChevronRight, CircleCheck, CircleX,
+  CircleAlert, RotateCcw, ShieldCheck, ListChecks, CheckCheck,
+} from 'lucide-react'
 import {
   faults,
   type Capsule,
@@ -28,24 +31,33 @@ const label = (s: string) => s.replaceAll('_', ' ')
 const scenario = (c: Config) =>
   faults[c.fault_type] + (c.fault_type === 'latency' ? ' · ' + c.delay_ms + ' ms' : '')
 export function Badge({ text }: { text: string }) {
-  const color = ['passed', 'verified', 'reproduced', 'eligible', 'saved'].includes(text)
-    ? 'green'
-    : ['not_verified', 'failed', 'execution_error', 'deadline_exceeded', 'not_reproduced'].includes(
-          text,
-        )
-      ? 'red'
-      : ['completed', 'not saved'].includes(text)
-        ? 'blue'
-        : 'amber'
-  return <span className={'badge ' + color}>{label(text)}</span>
-}
-function Http({ value }: { value: Status }) {
-  return value == null ? (
-    <span className="muted">Unobserved</span>
-  ) : (
-    <code className={'http ' + (value >= 400 ? 'red' : 'green')}>{value}</code>
+  const positive = ['passed', 'verified', 'reproduced', 'eligible', 'saved'].includes(text)
+  const negative = ['not_verified', 'failed', 'execution_error', 'deadline_exceeded', 'not_reproduced'].includes(text)
+  const color = positive ? 'green' : negative ? 'red' : text === 'completed' ? 'blue' : 'amber'
+  const icons: Record<string, typeof Check> = {
+    reproduced: RotateCcw,
+    verified: ShieldCheck,
+    passed: CircleCheck,
+    eligible: ListChecks,
+    completed: CheckCheck,
+  }
+  const Icon = icons[text] ?? (negative ? CircleX : CircleAlert)
+  return (
+    <span className={'badge ' + color}>
+      <Icon aria-hidden="true" />
+      {label(text)}
+    </span>
   )
 }
+
+// The HTTP class describes a response independently of the experiment or assertion.
+function Http({ value }: { value: Status }) {
+  if (value == null) return <span className="muted">Unobserved</span>
+  const colors = ['muted', 'muted', 'green', 'blue', 'amber', 'red']
+  const color = colors[Math.floor(value / 100)] ?? 'muted'
+  return <code className={'http ' + color} title={'HTTP ' + value}>{value}</code>
+}
+
 export function Panel({
   title,
   children,
@@ -293,7 +305,7 @@ export function ExperimentRows({
   if (!rows.length) return <Empty>No experiments to display.</Empty>
   return (
     <Table
-      columns={['Scenario', 'Capsule', 'Payment', 'Checkout', 'Duration', 'Outcome', 'Executed']}
+      columns={['Scenario', 'Capsule', 'Payment', 'Checkout', 'Duration', 'Execution', 'Executed']}
     >
       {rows.map((r) => (
         <tr key={r.experiment_id}>
@@ -370,7 +382,9 @@ export function Rates({ data: r, full = false }: { data: Summary; full?: boolean
       })}
       <div className="spread">
         <span>Pass rate change</span>
-        <strong>
+        <strong
+          className={r.improvement_percentage_points > 0 ? 'green' : r.improvement_percentage_points < 0 ? 'red' : 'muted'}
+        >
           {r.improvement_percentage_points > 0 ? '+' : ''}
           {r.improvement_percentage_points} pp
         </strong>
@@ -410,7 +424,7 @@ export function ReportView({ data: r }: { data: Report }) {
         </div>
       </Panel>
       <Panel title="Scenario assertions">
-        <Table columns={['Scenario', 'Expected checkout', 'Baseline', 'Candidate']}>
+        <Table columns={['Scenario', 'Expected checkout', 'Baseline · HTTP / assertion', 'Candidate · HTTP / assertion']}>
           {r.scenarios.map((s) => (
             <tr key={s.config.fault_type}>
               <td>{scenario(s.config)}</td>

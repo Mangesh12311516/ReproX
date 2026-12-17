@@ -137,7 +137,7 @@ function App() {
       read('Incidents', api.incidents, (rows) => {
         setIncidents(rows)
         const key = preferred ?? id
-        if (!rows.some((r) => r.request_id === key))
+        if (!key)
           choose(rows.find((r) => !r.replay_blocker)?.request_id ?? rows[0]?.request_id ?? '')
       }),
       read('Experiments', api.experiments, setExperiments),
@@ -179,7 +179,7 @@ function App() {
     void task('Loading verification', async () => {
       const full = await api.report(r.verification_id)
       go('Fix Verification')
-      if (incidents.some((i) => i.request_id === full.capsule_id)) choose(full.capsule_id)
+      choose(full.capsule_id)
       setReport(full)
     })
   }
@@ -455,7 +455,12 @@ function App() {
                     onChange={(e) => choose(e.target.value)}
                     disabled={!incidents.length}
                   >
-                    {!incidents.length && <option value="">No incidents loaded</option>}
+                    {!id && !incidents.length && <option value="">No incidents loaded</option>}
+                    {id && !selected && (
+                      <option value={id} disabled>
+                        {id} · Outside loaded incidents
+                      </option>
+                    )}
                     {incidents.map((r) => (
                       <option key={r.request_id} value={r.request_id}>
                         {short(r.request_id)} · {r.method} {r.path} · {date(r.timestamp)}{' '}
@@ -523,6 +528,10 @@ function App() {
                       Inspect capsule <ArrowRight />
                     </button>
                   </div>
+                ) : id ? (
+                  <small className="wide">
+                    This capsule is outside the loaded list. Select a loaded incident to run a test.
+                  </small>
                 ) : (
                   <button className="link" onClick={demo}>
                     Generate Demo Incident

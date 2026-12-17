@@ -35,6 +35,16 @@ def read_record(directory: Path, record_id: UUID) -> bytes:
     return raw
 
 
+def record_paths(directory: Path):
+    # Path.glob silently ignores directory access errors on Python 3.13.
+    try:
+        for path in directory.iterdir():
+            if path.suffix == ".json":
+                yield path
+    except FileNotFoundError:
+        return
+
+
 class LocalStore:
     def __init__(self, directory=DIRECTORY):
         self.directory = Path(directory).resolve()
@@ -53,7 +63,7 @@ class LocalStore:
 
     def list(self, limit: int = 20) -> list[IncidentSummary]:
         def summaries():
-            for path in self.directory.glob("*.json"):
+            for path in record_paths(self.directory):
                 try:
                     yield self.get(UUID(path.stem)).summary
                 except (ValueError, FileNotFoundError):

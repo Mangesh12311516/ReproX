@@ -2,7 +2,7 @@ from heapq import nlargest
 from uuid import UUID
 
 from engine.verification import VerificationReport, VerificationSummary
-from .local import DIRECTORY, atomic_save, read_record
+from .local import DIRECTORY, atomic_save, read_record, record_paths
 
 
 class VerificationStore:
@@ -23,7 +23,7 @@ class VerificationStore:
 
     def list(self, limit: int = 20):
         def summaries():
-            for path in self.directory.glob("*.json"):
+            for path in record_paths(self.directory):
                 try:
                     report = self.get(UUID(path.stem))
                     yield VerificationSummary(**report.model_dump(exclude={"scenarios"}))
