@@ -30,7 +30,8 @@ POLICIES = {
     ("/pay", "request"): PAY,
     ("/checkout", "response"): {
         **CHECKOUT, "order_status": ("confirmed",), "payment": PAID,
-        "detail": ("Checkout failed due to payment error",),
+        "detail": ("Checkout failed due to payment error", "Payment gateway timed out",
+                   "Payment gateway unavailable", "Invalid payment gateway response"),
     },
     ("/pay", "response"): {
         **PAID, "detail": ("Payment gateway unavailable",),

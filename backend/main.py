@@ -1,4 +1,5 @@
 
+import asyncio
 from uuid import UUID
 
 from fastapi import FastAPI, HTTPException, Query
@@ -9,6 +10,8 @@ from storage.experiments import experiments
 from engine.replay import ReplayResult, replay
 from sdk.capsule import FailureCapsule, IncidentSummary
 from storage.local import store
+from storage.verifications import verifications
+from engine.verification import IneligibleCapsule, VerificationReport, VerificationSummary, verify
 
 app = FastAPI(
     title="ReproX API",
@@ -82,3 +85,35 @@ def experiment_detail(experiment_id: UUID) -> FaultExperimentResult:
         return experiments.get(experiment_id)
     except (FileNotFoundError, ValueError):
         raise HTTPException(status_code=404, detail="Experiment not found") from None
+
+
+@app.post("/verify/{capsule_id}")
+async def verify_checkout(capsule_id: UUID) -> VerificationReport:
+    """Compare the original and fixed checkout using the five predefined scenarios."""
+    try:
+        report = await verify(capsule_id, store)
+    except FileNotFoundError:
+        raise HTTPException(404, "Incident not found") from None
+    except IneligibleCapsule as exc:
+        raise HTTPException(409, str(exc)) from None
+    except OSError:
+        raise HTTPException(503, "Incident storage unavailable") from None
+    try:
+        await asyncio.to_thread(verifications.save, report)
+        report.persisted = True
+    except Exception:
+        report.diagnostics.append("Verification history write failed")
+    return report
+
+
+@app.get("/verifications")
+def verification_history(limit: int = Query(20, ge=1, le=100)) -> list[VerificationSummary]:
+    return verifications.list(limit)
+
+
+@app.get("/verifications/{verification_id}")
+def verification_detail(verification_id: UUID) -> VerificationReport:
+    try:
+        return verifications.get(verification_id)
+    except (FileNotFoundError, ValueError):
+        raise HTTPException(404, "Verification not found") from None

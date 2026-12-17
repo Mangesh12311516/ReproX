@@ -29,6 +29,7 @@ class FaultExperimentResult(Record):
     actual_status: int | None = None
     actual_body: Body | None = None
     exception_type: str | None = None
+    injected: Scenario | None = None
     dependency_status: int | None = None
     dependency_exception: str | None = None
     dependency_calls: int = Field(default=0, ge=0)

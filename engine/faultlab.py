@@ -9,7 +9,7 @@ from uuid import UUID
 import httpx
 from starlette.datastructures import Headers
 
-from demo import order_service
+from demo import fixed_order_service, order_service
 from sdk.context import request_context
 from sdk.middleware import BodyObserver
 from storage.base import IncidentStore
@@ -21,6 +21,9 @@ from .replay import unsupported
 
 DEADLINE_SECONDS = 5
 SUITE_DELAY_MS = 250
+BASELINE = order_service.app.version
+CANDIDATE = fixed_order_service.VERSION
+FACTORIES = {BASELINE: order_service.create_app, CANDIDATE: fixed_order_service.create_app}
 
 
 class FaultTransport(RecordedTransport):
@@ -37,14 +40,18 @@ class FaultTransport(RecordedTransport):
             await asyncio.sleep(config.delay_ms / 1000)
 
         if config.fault_type == "timeout":
-            result.dependency_exception = "ReadTimeout"
+            result.injected = FaultConfig(fault_type='timeout')
+            result.dependency_exception = 'ReadTimeout'
             raise httpx.ReadTimeout("Synthetic payment timeout", request=request)
         if config.fault_type == "http_error":
+            result.injected = FaultConfig(fault_type='http_error')
             response = httpx.Response(503, json={"detail": "Payment gateway unavailable"})
         elif config.fault_type == "malformed_response":
+            result.injected = FaultConfig(fault_type='malformed_response')
             response = httpx.Response(200, content=b'{"payment_status":',
                                       headers={"Content-Type": "application/json"})
         else:
+            result.injected = config.model_copy()
             response = httpx.Response(200, json={**call.request_body.data,
                                                  "payment_status": "success"})
         result.dependency_status = response.status_code
@@ -54,7 +61,9 @@ class FaultTransport(RecordedTransport):
 
 async def execute(capsule, result):
     transport = FaultTransport(capsule.dependencies, result)
-    app = order_service.create_app(transport)
+    app = FACTORIES[result.app_version](transport)
+    if app.version != result.app_version:
+        raise ValueError("Unexpected registered application version")
 
     async def observe(scope, receive, send):
         # FastAPI can emit a response and then re-raise the original exception.
@@ -142,15 +151,18 @@ async def experiment(capsule_id: UUID, config: Scenario, storage: IncidentStore)
     return result
 
 
-async def suite(capsule_id: UUID, storage: IncidentStore) -> SuiteResult:
-    configs = [
+def scenarios():
+    return [
         FaultConfig(fault_type="normal"),
         LatencyConfig(fault_type="latency", delay_ms=SUITE_DELAY_MS),
         FaultConfig(fault_type="timeout"),
         FaultConfig(fault_type="http_error"),
         FaultConfig(fault_type="malformed_response"),
     ]
-    results = [await experiment(capsule_id, config, storage) for config in configs]
+
+
+async def suite(capsule_id: UUID, storage: IncidentStore) -> SuiteResult:
+    results = [await experiment(capsule_id, config, storage) for config in scenarios()]
     return SuiteResult(
         results=results,
         outcomes=Counter(r.outcome for r in results),
