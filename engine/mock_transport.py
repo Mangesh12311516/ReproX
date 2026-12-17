@@ -27,7 +27,7 @@ class RecordedTransport(httpx.MockTransport):
         self.errors.append(reason)
         raise ReplayMismatch(reason)
 
-    def respond(self, request: httpx.Request) -> httpx.Response:
+    def match(self, request: httpx.Request) -> Dependency:
         index = len(self.matched_statuses)
         if not self.remaining:
             self.refuse("Unexpected extra dependency call")
@@ -42,6 +42,10 @@ class RecordedTransport(httpx.MockTransport):
                             "/pay", "request")
         if body.limitations or body.data != call.request_body.data:
             self.refuse("Dependency request JSON mismatch")
+        return call
+
+    def respond(self, request: httpx.Request) -> httpx.Response:
+        call = self.match(request)
         response = httpx.Response(call.status, json=call.response_body.data)
         self.matched_statuses.append(call.status)
         return response
