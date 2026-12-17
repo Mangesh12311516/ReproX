@@ -4,7 +4,11 @@ import httpx
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel, Field
 
+from sdk.http_client import captured_post
+from sdk.middleware import CaptureMiddleware
+
 app = FastAPI(title="Demo Order Service")
+app.add_middleware(CaptureMiddleware, service_name="order-service")
 
 PAYMENT_URL = "http://127.0.0.1:8002/pay"
 
@@ -22,7 +26,8 @@ async def checkout(order: OrderRequest):
 
     async with httpx.AsyncClient(timeout=3.0) as client:
 
-        response = await client.post(
+        response = await captured_post(
+            client,
             PAYMENT_URL,
             json={
                 "order_id": order.order_id,
