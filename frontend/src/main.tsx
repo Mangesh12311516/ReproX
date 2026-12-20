@@ -77,6 +77,7 @@ function App() {
   const [incidents, setIncidents] = useState<Listing[]>([])
   const [reports, setReports] = useState<Summary[]>([])
   const [experiments, setExperiments] = useState<Experiment[]>([])
+  const [storage, setStorage] = useState('Storage unknown')
   const [health, setHealth] = useState('Checking')
   const [updated, setUpdated] = useState('')
   const [busy, setBusy] = useState('')
@@ -121,11 +122,13 @@ function App() {
     window.scrollTo(0, 0)
   }
   async function load(preferred?: string) {
+    setStorage('Checking storage…')
     const errors: string[] = []
     async function read<T>(name: string, fetcher: () => Promise<T>, apply: (data: T) => void) {
       try {
         apply(await fetcher())
       } catch (e) {
+        if (name === 'Storage') setStorage('Storage unknown')
         if (name === 'Health') setHealth('Offline')
         errors.push(name + ' · ' + text(e))
       }
@@ -134,6 +137,11 @@ function App() {
       read('Health', api.health, (h) =>
         setHealth(h.status === 'healthy' ? 'Connected' : 'Unhealthy'),
       ),
+      read('Storage', api.storage, (s) => {
+        setStorage(s.backend === 'local' ? 'Local storage' :
+          s.status === 'list_verified' ? 'S3 · List verified' : 'S3 · Unverified')
+        if (s.detail) errors.push(s.detail)
+      }),
       read('Incidents', api.incidents, (rows) => {
         setIncidents(rows)
         const key = preferred ?? id
@@ -155,6 +163,7 @@ function App() {
       await job()
     } catch (e) {
       setError(text(e))
+      if (storage.startsWith('S3') && text(e).includes('503')) setStorage('S3 · Unverified')
     } finally {
       setBusy('')
       lock.current = false
@@ -210,6 +219,7 @@ function App() {
       setSuite(undefined)
       if (all) {
         const value = await api.suite(id)
+        if (value.persisted_count !== value.results.length) setError('Some experiment results were not saved.')
         setSuite(value)
         setRuns(value.results)
       } else {
@@ -217,6 +227,7 @@ function App() {
           id,
           fault === 'latency' ? { fault_type: fault, delay_ms: +delay } : { fault_type: fault },
         )
+        if (!r.persisted) setError('Experiment result was not saved.')
         setRuns([r])
         setExam(r)
       }
@@ -225,7 +236,9 @@ function App() {
   const verify = () =>
     task('Comparing versions · 10 sequential runs', async () => {
       setReport(undefined)
-      setReport(await api.verify(id))
+      const result = await api.verify(id)
+      if (!result.persisted) setError('Verification report was not saved.')
+      setReport(result)
       await load()
     })
   const tool = page === 'BugReplay' || page === 'FaultLab' || page === 'Fix Verification'
@@ -298,6 +311,9 @@ function App() {
           <ChevronRight />
           {page}
           <div className="push" />
+          <small title="S3 status checks list access on refresh. Writes are reported per operation.">
+            {storage}
+          </small>
           <span className={'connection ' + (health === 'Connected' ? 'green' : 'amber')}>
             <i />
             {health}

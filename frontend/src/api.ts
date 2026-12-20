@@ -143,6 +143,8 @@ async function request<T>(path: string, method = 'GET', body?: Config): Promise<
 }
 
 export const api = {
+  storage: () =>
+    request<{ backend: 'local' | 's3'; status: 'configured' | 'list_verified' | 'unavailable'; detail?: string }>('/storage'),
   health: () => request<{ status: string; service: string }>('/health'),
   incidents: () => request<Listing[]>('/incidents?limit=100&eligibility=true'),
   incident: (id: string) => request<Capsule>('/incidents/' + id),

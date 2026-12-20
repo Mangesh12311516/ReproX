@@ -33,7 +33,7 @@ Vite proxies /api to http://127.0.0.1:8000 and strips the prefix in development 
 6. Verify the fix. Inspect both versions, score denominators, per-scenario reasons and report persistence. With the bundled versions the demo should show 2/5 and 5/5. This covers only the five defined scenarios.
 7. Reload the page. Inspect the saved report and experiment details. Confirm that the incident count did not grow from testing. Stop FastAPI and refresh to check the offline message. Restart it and retry.
 
-Incident, experiment and verification JSON lives under the project data directory. Each demo click creates a new capsule. Only the demo capture uses capture middleware. No replay history is stored. Long-running requests use the backend's own execution deadlines.
+Storage defaults to local JSON. For private S3 persistence and required AWS settings see the [root README](../README.md#amazon-s3-mode). Each demo click creates a new capsule. Only the demo capture uses capture middleware. No replay history is stored. Long-running requests use the backend's own execution deadlines.
 
 ## Checks
 
