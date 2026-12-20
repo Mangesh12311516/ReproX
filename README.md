@@ -4,6 +4,12 @@
 
 ReproX is a local debugging and resilience testing tool for a synthetic FastAPI checkout. A payment gateway returns HTTP 503 during a shopping rush, but the order service reports only HTTP 500. ReproX records the relationship between these calls, runs checkout again with the recorded payment response, and compares two versions of the application under controlled payment failures.
 
+## AWS Winter Hacks use case
+
+During a festive-season sale, a shopper sees a failed checkout. The e-commerce engineering team needs to know whether payment failed, what the order service returned and whether a proposed fix still confirms valid orders. ReproX captures the payment 503 behind the checkout 500 and lets the team reproduce it without sending a second payment request to a live gateway.
+
+The team can then compare timeout, unavailable gateway and malformed response handling alongside healthy and delayed payments. A passing timeout check means the service returned a controlled 504 and did not confirm the order. The demo uses a synthetic amount threshold to trigger failure and does not measure holiday traffic capacity.
+
 ## What it does
 
 - **Capture SDK** records failed requests, ordered HTTP interactions, elapsed time and observed errors. A Failure Capsule is a validated JSON record with sanitized bodies and capture limitations.
@@ -45,16 +51,15 @@ The dashboard demo runs both synthetic services inside the backend process. Repl
 | Dashboard | React, TypeScript, Vite, Lucide React, custom CSS, Fetch |
 | Tests | pytest, pytest-asyncio, temporary storage |
 
-**The React dashboard, API and execution engine run locally.** Optional Amazon S3 storage persists synthetic records across backend restarts. Local mode requires no AWS login. The payment mock and application under test do not contact AWS.
+**The React dashboard, API and execution engine run locally.** Optional Amazon S3 storage persists synthetic records across backend restarts. Local mode requires no AWS login. The payment mock and checkout logic do not contact AWS. In S3 mode only persistence and its authentication checks use AWS. No dashboard or application compute is hosted in AWS.
 
 ## Run locally on Windows
 
-Use PowerShell with Python 3.13 and Node.js 22.18.0 with npm 10.x. The commands below assume a checkout at `C:\Users\DEll\Projects\ReproX`. Adjust the first path in each terminal for a different location.
+Use PowerShell with Python 3.13 and Node.js 22.18.0 with npm 10.x. Open each PowerShell terminal in the repository root (the directory containing `requirements.txt`). Run the installation once, then start the backend and dashboard in separate terminals. The default demo works without an AWS account.
 
 ### Install once
 
 ```powershell
-Set-Location C:\Users\DEll\Projects\ReproX
 if (-not (Test-Path .\.venv\Scripts\python.exe)) {
     py -3.13 -m venv .venv
 }
@@ -66,7 +71,6 @@ npm.cmd ci
 ### Terminal 1 - backend with local storage (default)
 
 ```powershell
-Set-Location C:\Users\DEll\Projects\ReproX
 $env:REPROX_STORAGE_BACKEND = "local"
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
@@ -76,7 +80,7 @@ $env:REPROX_STORAGE_BACKEND = "local"
 ### Terminal 2 - dashboard
 
 ```powershell
-Set-Location C:\Users\DEll\Projects\ReproX\frontend
+Set-Location .\frontend
 npm.cmd run dev
 ```
 
@@ -93,7 +97,6 @@ Use a current AWS CLI v2 with browser login and the temporary named profile `rep
 Use this **instead of** the local Terminal 1 command. Terminal 2 stays the same.
 
 ```powershell
-Set-Location C:\Users\DEll\Projects\ReproX
 $env:AWS_PROFILE = "reprox"
 $env:AWS_REGION = aws configure get region --profile reprox
 if (-not $env:AWS_REGION) { throw "Configure the project region on the reprox profile." }
@@ -148,7 +151,6 @@ The integration tests observed 2/5 baseline and 5/5 candidate assertions passing
 ## Validation
 
 ```powershell
-Set-Location C:\Users\DEll\Projects\ReproX
 .\.venv\Scripts\python.exe -m pytest -q
 Set-Location .\frontend
 npm.cmd run typecheck
@@ -158,9 +160,9 @@ npm.cmd run preview
 
 Preview uses [127.0.0.1:4173](http://127.0.0.1:4173) with the backend running. The development server can be stopped first.
 
-The integration run passed 85 backend tests, TypeScript checking and the Vite production build. Ordinary pytest runs force local mode and use temporary directories or an injected in-memory S3 client.
+The submission review passed all 85 backend tests, TypeScript checking and the Vite production build using the existing development environment. Ordinary pytest runs force local mode and use temporary directories or an injected in-memory S3 client.
 
-The separate authorized live S3 smoke test used a fresh demo incident, BugReplay, one five-scenario suite and one verification. It reproduced HTTP 500 with payment 503, measured 40% and 100% scenario pass rates and verified seven SSE-S3 objects totaling 12,211 bytes. All seven API documents matched after a backend process restart. This run omitted the optional individual experiment. Each additional run creates new records. See the [dashboard guide](frontend/README.md) for additional manual checks.
+An earlier, separate live S3 smoke test used a fresh demo incident, BugReplay, one five-scenario suite and one verification. It reproduced HTTP 500 with payment 503, measured 40% and 100% scenario pass rates and verified seven SSE-S3 objects totaling 12,211 bytes. All seven API documents matched after a backend process restart. This run omitted the optional individual experiment. Each additional run creates new records. See the [dashboard guide](frontend/README.md) for additional manual checks.
 
 ## Security boundaries and limitations
 
@@ -171,3 +173,7 @@ The separate authorized live S3 smoke test used a fresh demo incident, BugReplay
 - Streaming, oversized or incomplete bodies may be unavailable. BugReplay rejects incompatible versions and incomplete recordings. FaultLab and verification support one matched synthetic payment interaction per checkout.
 - Listing scans the selected storage backend and returns up to 100 records per collection. Filters apply to loaded rows. The dashboard has no persistent replay history.
 - Keep credentials, generated builds, virtual environments and runtime records out of Git. Review staged files before sharing the repository.
+
+## AI assistance disclosure
+
+ChatGPT was used for architecture, planning and review. OpenAI Codex was used for implementation and testing.

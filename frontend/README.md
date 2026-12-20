@@ -1,12 +1,12 @@
 # ReproX local dashboard
 
-Use two PowerShell terminals. The dashboard and API are unauthenticated. Keep both bound to loopback and use only synthetic checkout data.
+Open two PowerShell terminals in the repository root after following the [installation instructions](../README.md#install-once). The dashboard and API are unauthenticated. Keep both bound to loopback and use only synthetic checkout data.
 
 ## Terminal 1 - FastAPI
 
 ```powershell
-Set-Location C:\Users\DEll\Projects\ReproX
-.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+$env:REPROX_STORAGE_BACKEND = "local"
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
 
 API docs are at http://127.0.0.1:8000/docs.
@@ -14,7 +14,7 @@ API docs are at http://127.0.0.1:8000/docs.
 ## Terminal 2 - Vite
 
 ```powershell
-Set-Location C:\Users\DEll\Projects\ReproX\frontend
+Set-Location .\frontend
 npm.cmd ci
 npm.cmd run dev
 ```
@@ -38,7 +38,6 @@ Storage defaults to local JSON. For private S3 persistence and required AWS sett
 ## Checks
 
 ```powershell
-Set-Location C:\Users\DEll\Projects\ReproX
 .\.venv\Scripts\python.exe -m pytest -q
 Set-Location .\frontend
 npm.cmd run typecheck

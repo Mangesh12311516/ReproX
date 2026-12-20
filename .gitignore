@@ -28,4 +28,30 @@ id_ed25519
 venv/
 build/
 
-ReproX-*.zip
+# Generated archives and tool output
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.tgz
+*.rar
+*.whl
+*.tsbuildinfo
+.vite/
+.coverage
+htmlcov/
+coverage/
+*.sqlite
+*.sqlite3
+
+# Local credential and signing files
+.ssh/
+.netrc
+_netrc
+*.ppk
+*.jks
+*.p8
+*.kdbx
+*.tfstate*
+*.tfvars
+.env.*.local
