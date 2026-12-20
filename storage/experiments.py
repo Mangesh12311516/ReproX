@@ -1,6 +1,8 @@
 from heapq import nlargest
 from uuid import UUID
 
+from .cloud import S3Store, connection
+
 from engine.experiment import FaultExperimentResult
 from .local import DIRECTORY, atomic_save, read_record, record_paths
 
@@ -32,4 +34,5 @@ class ExperimentStore:
         return nlargest(min(limit, 100), records(), key=lambda item: item.timestamp)
 
 
-experiments = ExperimentStore()
+experiments = (S3Store(connection, "experiments", FaultExperimentResult)
+               if connection else ExperimentStore())

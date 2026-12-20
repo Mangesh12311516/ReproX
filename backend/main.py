@@ -13,6 +13,7 @@ from storage.experiments import experiments
 from engine.replay import ReplayResult, replay
 from sdk.capsule import FailureCapsule, IncidentSummary
 from storage.local import store
+from storage.cloud import CloudError, connection
 from storage.verifications import verifications
 from engine.verification import IneligibleCapsule, VerificationReport, VerificationSummary, verify
 
@@ -28,7 +29,20 @@ app.include_router(router)
 
 @app.exception_handler(OSError)
 async def storage_unavailable(request: Request, exc: OSError):
-    return JSONResponse({"detail": "Local storage unavailable"}, status_code=503)
+    detail = str(exc) if isinstance(exc, CloudError) else "Local storage unavailable"
+    return JSONResponse({"detail": detail}, status_code=503)
+
+
+@app.get("/storage")
+def storage_status():
+    """Check list access now. This does not prove write permissions."""
+    if connection is None:
+        return {"backend": "local", "status": "configured"}
+    try:
+        connection.probe()
+    except CloudError as exc:
+        return {"backend": "s3", "status": "unavailable", "detail": str(exc)}
+    return {"backend": "s3", "status": "list_verified"}
 
 
 @app.get("/")

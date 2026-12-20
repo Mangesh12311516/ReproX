@@ -10,6 +10,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from storage.base import IncidentStore
+from storage.cloud import S3Store
 from storage.local import store
 
 from .capsule import Dependency, FailureCapsule, blockers
@@ -57,11 +58,12 @@ def report(message):
 
 class CaptureMiddleware:
     def __init__(self, app: ASGIApp, service_name: str, app_version: str = "unknown",
-                 storage: IncidentStore = store):
+                 storage: IncidentStore = store, synthetic_demo: bool = False):
         self.app = app
         self.service_name = service_name
         self.app_version = app_version
         self.storage = storage
+        self.synthetic_demo = synthetic_demo
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] != "http":
@@ -129,6 +131,9 @@ class CaptureMiddleware:
                         call.model_dump(exclude={"request_body", "response_body", "sequence"})
                         for call in calls
                     ]
+                    # Only the fixed, server-generated dashboard checkout can leave the machine.
+                    if isinstance(self.storage, S3Store) and not self.synthetic_demo:
+                        raise PermissionError("S3 capture requires the synthetic demo")
                     await asyncio.to_thread(self.storage.save, capsule)
                     report("Incident captured: " + json.dumps(metadata))
                 except Exception:

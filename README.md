@@ -20,7 +20,9 @@ flowchart TD
     API -->|Generate demo incident| Demo[Original checkout with capture enabled]
     Demo -->|In-process ASGI| Payment[Synthetic payment service]
     Demo --> SDK[Request context and sanitizer]
-    SDK -->|Atomic JSON save| Store[(Local data directory)]
+    SDK -->|Validated synthetic JSON| Store[Configured repositories]
+    Store -->|local default| Files[(Local JSON files)]
+    Store -->|s3 via Boto3| S3[(Private Amazon S3 bucket)]
     Store -->|Read capsule| API
     API --> Replay[BugReplay]
     API --> Lab[FaultLab]
@@ -39,11 +41,11 @@ The dashboard demo runs both synthetic services inside the backend process. Repl
 | --- | --- |
 | API and capture | Python 3.13, FastAPI, Uvicorn, Pydantic, ContextVar |
 | Execution | asyncio, HTTPX ASGITransport and MockTransport |
-| Storage | Local JSON files with atomic replacement |
+| Storage | Atomic local JSON files or private Amazon S3 Standard objects via Boto3 |
 | Dashboard | React, TypeScript, Vite, Lucide React, custom CSS, Fetch |
 | Tests | pytest, pytest-asyncio, temporary storage |
 
-**AWS integration is pending.** The local workflow requires no cloud account, credentials or deployment.
+**The React dashboard, API and execution engine run locally.** Optional Amazon S3 storage persists synthetic records across backend restarts. Local mode requires no AWS login. The payment mock and application under test do not contact AWS.
 
 ## Run locally on Windows
 
@@ -61,10 +63,11 @@ Set-Location .\frontend
 npm.cmd ci
 ```
 
-### Terminal 1 - backend
+### Terminal 1 - backend with local storage (default)
 
 ```powershell
 Set-Location C:\Users\DEll\Projects\ReproX
+$env:REPROX_STORAGE_BACKEND = "local"
 .\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
 ```
 
@@ -78,6 +81,46 @@ npm.cmd run dev
 ```
 
 Open [ReproX](http://127.0.0.1:5173). Vite proxies requests under `/api` to the backend and strips the prefix. Use the dashboard URL consistently. Stop each server with Ctrl+C.
+
+## Amazon S3 mode
+
+Use a dedicated general-purpose private bucket in the project region. The live demo used ap-south-1. The application never creates resources on startup. Keep all four S3 Block Public Access settings enabled, Object Ownership set to Bucket owner enforced (ACLs disabled), and default encryption set to SSE-S3. Keep the bucket name and account details out of public screenshots.
+
+### Authentication and startup
+
+Use a current AWS CLI v2 with browser login and the temporary named profile `reprox`. For initial setup or session renewal, use `aws login --profile reprox` and complete the browser sign-in for the intended project. Confirm the configured region matches the project. If login is already valid, skip renewal. The Python requirements include Boto3 with CRT. Never paste keys or session tokens into code, Vite variables or configuration files. See [Boto3 credential providers](https://docs.aws.amazon.com/boto3/latest/guide/credentials.html).
+
+Use this **instead of** the local Terminal 1 command. Terminal 2 stays the same.
+
+```powershell
+Set-Location C:\Users\DEll\Projects\ReproX
+$env:AWS_PROFILE = "reprox"
+$env:AWS_REGION = aws configure get region --profile reprox
+if (-not $env:AWS_REGION) { throw "Configure the project region on the reprox profile." }
+aws sts get-caller-identity --profile reprox --region $env:AWS_REGION --query 'length(Account)' --output text --no-cli-pager
+if ($LASTEXITCODE -ne 0) { throw "Renew the reprox browser login before continuing." }
+$env:REPROX_STORAGE_BACKEND = "s3"
+$env:REPROX_S3_BUCKET = Read-Host "Dedicated private ReproX bucket name"
+.\.venv\Scripts\python.exe -m uvicorn backend.main:app --host 127.0.0.1 --port 8000 --no-proxy-headers
+```
+
+The STS check prints only the length of the account field. Configuration is read from process environment variables at startup. See [.env.example](.env.example) for names. No automatic .env loading is required. To switch back, stop the backend, set `$env:REPROX_STORAGE_BACKEND = "local"`, restart and reload the dashboard. Switching does not copy, merge or delete history.
+
+### Permissions and storage checks
+
+- Scope the runtime identity to the intended bucket. Allow `s3:GetBucketPublicAccessBlock` and `s3:GetBucketOwnershipControls` on that bucket. Allow `s3:ListBucket` for the three prefixes. Allow `s3:GetObject` and `s3:PutObject` only under `incidents/*`, `experiments/*` and `verifications/*`. No runtime delete or bucket administration permissions are needed. Prefix-scoped listing may cause S3 to return access denied for a missing key. See [S3 permissions](https://docs.aws.amazon.com/AmazonS3/latest/userguide/using-with-s3-policy-actions.html).
+- The first connection uses STS to identify the expected bucket owner and checks public access blocks and ACL settings. Each JSON write uses SSE-S3, Standard storage and a create-only UUID key. Reads verify record identity and enforce a 256 KiB limit. The dashboard demo is the only capture entry point enabled for S3. Other SDK captures cannot upload arbitrary requests.
+- `GET /health` checks FastAPI. `GET /storage` probes S3 listing on refresh. **S3 / List verified** indicates that listing succeeded, without guaranteeing write access. Check actual save status and reopen the record. The app reports cloud errors without automatically falling back to disk. Renew expired credentials and restart the backend if needed.
+- Access is limited by the signed-in project's permissions. If Free plan or project policies deny access, stop and review with the project owner. No account upgrade is needed to run locally.
+
+### Costs and cleanup after judging
+
+Confirm Free plan eligibility, remaining credits and project region before using AWS. S3 storage, PUT, GET, LIST and applicable data transfer can consume credits or incur charges. See [Amazon S3 pricing](https://aws.amazon.com/s3/pricing/). Dashboard refreshes scan paginated UUID keys and read records to sort by their original timestamps. Request volume grows with history size. Keep the demo small. Review S3 access logging, CloudTrail data events and CloudWatch metrics with their costs before broader use. Those optional services are outside this demo.
+
+1. Stop the backend and remove any S3 startup configuration. Save any records you need to keep.
+2. In the S3 console confirm the account, region and dedicated bucket. Review all objects, including any versions and delete markers. Never empty a shared bucket.
+3. After judging and only if the contents are disposable, empty that dedicated bucket, delete it and check that it is gone. See [AWS bucket deletion guidance](https://docs.aws.amazon.com/AmazonS3/latest/userguide/delete-bucket.html).
+4. Review billing and credit usage. Sign out of the temporary profile with `aws logout --profile reprox` when finished.
 
 ## End-to-end demo
 
@@ -115,7 +158,9 @@ npm.cmd run preview
 
 Preview uses [127.0.0.1:4173](http://127.0.0.1:4173) with the backend running. The development server can be stopped first.
 
-The local hardening run passed 78 backend tests, TypeScript checking and the Vite production build. Tests use temporary directories and in-process application transports. See the [dashboard guide](frontend/README.md) for additional manual checks.
+The integration run passed 85 backend tests, TypeScript checking and the Vite production build. Ordinary pytest runs force local mode and use temporary directories or an injected in-memory S3 client.
+
+The separate authorized live S3 smoke test used a fresh demo incident, BugReplay, one five-scenario suite and one verification. It reproduced HTTP 500 with payment 503, measured 40% and 100% scenario pass rates and verified seven SSE-S3 objects totaling 12,211 bytes. All seven API documents matched after a backend process restart. This run omitted the optional individual experiment. Each additional run creates new records. See the [dashboard guide](frontend/README.md) for additional manual checks.
 
 ## Security boundaries and limitations
 
@@ -124,5 +169,5 @@ The local hardening run passed 78 backend tests, TypeScript checking and the Vit
 - Keep both servers on loopback. The API checks the connection address and browser origin metadata. Vite preserves the browser-facing Host. Local clients without browser headers can call the API. These checks do not authenticate users or isolate untrusted local processes. Do not expose the services through a public tunnel, port forward or reverse proxy.
 - The API runs trusted bundled applications with fixed payment destinations and injected transports. It does not sandbox arbitrary code. The optional standalone original service uses the synthetic payment server on loopback. The dashboard does not require that live path.
 - Streaming, oversized or incomplete bodies may be unavailable. BugReplay rejects incompatible versions and incomplete recordings. FaultLab and verification support one matched synthetic payment interaction per checkout.
-- Listing scans local JSON files and returns up to 100 records per collection. Filters apply to loaded rows. The dashboard has no persistent replay history.
+- Listing scans the selected storage backend and returns up to 100 records per collection. Filters apply to loaded rows. The dashboard has no persistent replay history.
 - Keep credentials, generated builds, virtual environments and runtime records out of Git. Review staged files before sharing the repository.

@@ -1,6 +1,8 @@
 from heapq import nlargest
 from uuid import UUID
 
+from .cloud import S3Store, connection
+
 from engine.verification import VerificationReport, VerificationSummary
 from .local import DIRECTORY, atomic_save, read_record, record_paths
 
@@ -33,4 +35,9 @@ class VerificationStore:
         return nlargest(min(limit, 100), summaries(), key=lambda row: row.timestamp)
 
 
-verifications = VerificationStore()
+def summarize(report):
+    return VerificationSummary(**report.model_dump(exclude={"scenarios"}))
+
+
+verifications = (S3Store(connection, "verifications", VerificationReport, summarize)
+                 if connection else VerificationStore())

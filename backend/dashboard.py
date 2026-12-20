@@ -10,6 +10,7 @@ from engine.replay import unsupported
 from sdk.capsule import IncidentSummary
 from sdk.middleware import CaptureMiddleware
 from storage.local import store
+from storage.cloud import CloudError
 
 router = APIRouter()
 
@@ -30,7 +31,7 @@ def describe(summary: IncidentSummary) -> DashboardIncident:
 async def demo_incident() -> DashboardIncident:
     app = order_service.create_app(httpx.ASGITransport(app=payment_service.app))
     app.add_middleware(CaptureMiddleware, service_name="order-service",
-                       app_version=app.version, storage=store)
+                       app_version=app.version, storage=store, synthetic_demo=True)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app=app),
                                  base_url="http://demo.test", trust_env=False) as client:
         response = await client.post("/checkout", json={
@@ -41,6 +42,8 @@ async def demo_incident() -> DashboardIncident:
     try:
         identifier = UUID(response.headers["x-request-id"])
         capsule = await asyncio.to_thread(store.get, identifier)
+    except CloudError:
+        raise
     except (OSError, KeyError, ValueError):
         raise HTTPException(503, "Demo capture could not be read from incident storage") from None
     return DashboardIncident(**capsule.summary.model_dump(),

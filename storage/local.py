@@ -3,6 +3,8 @@ from pathlib import Path
 from tempfile import NamedTemporaryFile
 from uuid import UUID
 
+from .cloud import S3Store, connection
+
 from sdk.capsule import FailureCapsule, IncidentSummary
 
 DIRECTORY = Path(__file__).resolve().parents[1] / "data" / "incidents"
@@ -72,4 +74,5 @@ class LocalStore:
         return nlargest(min(limit, 100), summaries(), key=lambda item: item.timestamp)
 
 
-store = LocalStore()
+store = (S3Store(connection, "incidents", FailureCapsule, lambda c: c.summary)
+         if connection else LocalStore())
